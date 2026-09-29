@@ -7,6 +7,25 @@ export default function Step3_RoleInput() {
   const [repos, setRepos] = useState([]);
   const [selectedRepoId, setSelectedRepoId] = useState(null);
 
+  // 백엔드 roleType Enum 매핑 옵션
+  const roleOptions = [
+    { label: '백엔드', type: 'BACKEND' },
+    { label: '프론트엔드', type: 'FRONTEND' },
+    { label: '데이터베이스', type: 'DATABASE' },
+    { label: '인프라/DevOps', type: 'DEVOPS' },
+    { label: '기획/설계', type: 'DESIGN' },
+    { label: 'PM/리더', type: 'PM' }
+  ];
+
+  // 슬라이더 수치(%)를 백엔드 participationLevel Enum으로 변환하는 함수
+  const getParticipationLevel = (rate) => {
+    const numericRate = Number(rate);
+    if (numericRate >= 80) return 'LEAD';
+    if (numericRate >= 50) return 'CORE_CONTRIBUTOR';
+    if (numericRate >= 20) return 'CONTRIBUTOR';
+    return 'SUPPORT';
+  };
+
   useEffect(() => {
     const savedRepos = JSON.parse(localStorage.getItem('temp_repos_array') || '[]');
     
@@ -20,11 +39,10 @@ export default function Step3_RoleInput() {
       id,
       isCompleted: false,
       data: {
-        roles: [],
+        roles: ['BACKEND'], // 기본 백엔드 타입
         participationRate: 50,
-        mainRole: '',
-        summary: '',
-        details: ''
+        roleSummary: '',
+        contributionDescription: ''
       }
     }));
     setRepos(initialRepos);
@@ -46,12 +64,12 @@ export default function Step3_RoleInput() {
     }
   };
 
-  const handleRoleToggle = (role) => {
+  const handleRoleToggle = (roleType) => {
     if (!selectedRepo) return;
     const currentRoles = selectedRepo.data.roles;
-    const newRoles = currentRoles.includes(role) 
-      ? currentRoles.filter(r => r !== role)
-      : [...currentRoles, role];
+    const newRoles = currentRoles.includes(roleType) 
+      ? currentRoles.filter(r => r !== roleType)
+      : [...currentRoles, roleType];
     
     updateRepoData({ roles: newRoles });
   };
@@ -66,8 +84,8 @@ export default function Step3_RoleInput() {
   };
 
   const handleSaveRepo = () => {
-    if (!selectedRepo.data.mainRole || !selectedRepo.data.details) {
-      alert('대표 역할과 직접 구현한 내용을 모두 입력해주세요.');
+    if (!selectedRepo.data.roleSummary || !selectedRepo.data.contributionDescription) {
+      alert('대표 역할 명칭과 직접 구현한 내용을 모두 입력해주세요.');
       return;
     }
     setRepos(repos.map(repo => repo.id === selectedRepoId ? { ...repo, isCompleted: true } : repo));
@@ -79,17 +97,27 @@ export default function Step3_RoleInput() {
       alert('모든 저장소의 역할 입력을 완료해야 합니다.');
       return;
     }
-    localStorage.setItem('final_portfolio_data', JSON.stringify(repos));
+
+    // 백엔드 API 요청 바디(DTO)에 맞춰 데이터 최종 포맷팅
+    const formattedData = repos.map(repo => ({
+      repositoryId: Number(repo.id),
+      roleSummary: repo.data.roleSummary,
+      contributionDescription: repo.data.contributionDescription,
+      roles: repo.data.roles.map((roleType, index) => ({
+        roleType: roleType,
+        participationLevel: getParticipationLevel(repo.data.participationRate),
+        primary: index === 0
+      }))
+    }));
+
+    localStorage.setItem('final_portfolio_data', JSON.stringify(formattedData));
     navigate('/loading');
   };
-
-  const roleOptions = ['프론트엔드', '백엔드', '데이터베이스', '인프라/DevOps', '기획/설계', 'PM/리더'];
 
   if (repos.length === 0) return null;
 
   return (
     <div className="w-full space-y-6">
-      {/* 상단 탭 (용어 통일 및 이전 단계 이동 링크 추가) */}
       <div className="flex items-center justify-center gap-12 border-b border-[#30363d] pb-4">
         <span onClick={() => navigate('/step1')} className="text-[14px] font-medium text-[#8b949e] pb-3 cursor-pointer hover:text-white transition-colors">1. Repo 선택</span>
         <span onClick={() => navigate('/step2')} className="text-[14px] font-medium text-[#8b949e] pb-3 cursor-pointer hover:text-white transition-colors">2. 분석 설정</span>
@@ -130,7 +158,7 @@ export default function Step3_RoleInput() {
         {selectedRepo && (
           <div className="flex-1 bg-[#161b22] border border-[#30363d] rounded-[8px] p-6 space-y-6">
             <div className="border-b border-[#30363d] pb-4 flex justify-between items-center">
-              <h4 className="text-[16px] font-bold text-[#58a6ff]">📦 {selectedRepo.id}</h4>
+              <h4 className="text-[16px] font-bold text-[#58a6ff]">📦 Repo ID: {selectedRepo.id}</h4>
               <button 
                 onClick={() => handleRemoveRepo(selectedRepo.id)}
                 className="text-[12px] text-[#f85149] hover:underline"
@@ -145,15 +173,15 @@ export default function Step3_RoleInput() {
                 <div className="flex flex-wrap gap-2">
                   {roleOptions.map(role => (
                     <button 
-                      key={role}
-                      onClick={() => handleRoleToggle(role)}
+                      key={role.type}
+                      onClick={() => handleRoleToggle(role.type)}
                       className={`px-3 py-1.5 rounded-[4px] text-[12px] font-bold transition-colors ${
-                        selectedRepo.data.roles.includes(role)
+                        selectedRepo.data.roles.includes(role.type)
                           ? 'bg-[#58a6ff]/20 text-[#58a6ff] border border-[#58a6ff]/50'
                           : 'bg-[#21262d] text-[#8b949e] border border-[#30363d] hover:bg-[#30363d]'
                       }`}
                     >
-                      {role}
+                      {role.label}
                     </button>
                   ))}
                 </div>
@@ -161,7 +189,9 @@ export default function Step3_RoleInput() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[13px] font-bold text-[#f0f6fc] mb-2">참여 수준 ({selectedRepo.data.participationRate}%)</label>
+                  <label className="block text-[13px] font-bold text-[#f0f6fc] mb-2">
+                    참여 수준 ({selectedRepo.data.participationRate}% - {getParticipationLevel(selectedRepo.data.participationRate)})
+                  </label>
                   <input 
                     type="range" min="0" max="100" step="10"
                     value={selectedRepo.data.participationRate}
@@ -173,33 +203,22 @@ export default function Step3_RoleInput() {
                   <label className="block text-[13px] font-bold text-[#f0f6fc] mb-2">대표 역할 명칭</label>
                   <input 
                     type="text" 
-                    value={selectedRepo.data.mainRole}
-                    onChange={(e) => updateRepoData({ mainRole: e.target.value })}
+                    value={selectedRepo.data.roleSummary}
+                    onChange={(e) => updateRepoData({ roleSummary: e.target.value })}
                     className="w-full bg-[#0d1117] border border-[#30363d] rounded-[6px] px-3 py-2 text-[13px] text-[#f0f6fc] focus:border-[#58a6ff] outline-none"
-                    placeholder="예: 메인 백엔드 개발자"
+                    placeholder="예: 백엔드 핵심 기능 및 주문 API 담당"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-bold text-[#f0f6fc] mb-2">역할 요약</label>
-                <input 
-                  type="text" 
-                  value={selectedRepo.data.summary}
-                  onChange={(e) => updateRepoData({ summary: e.target.value })}
-                  className="w-full bg-[#0d1117] border border-[#30363d] rounded-[6px] px-3 py-2 text-[13px] text-[#f0f6fc] focus:border-[#58a6ff] outline-none"
-                  placeholder="예: 결제 시스템 API 설계 및 DB 최적화 담당"
-                />
               </div>
 
               <div>
                 <label className="block text-[13px] font-bold text-[#f0f6fc] mb-2">직접 구현하거나 해결한 내용</label>
                 <textarea 
                   rows="4" 
-                  value={selectedRepo.data.details}
-                  onChange={(e) => updateRepoData({ details: e.target.value })}
+                  value={selectedRepo.data.contributionDescription}
+                  onChange={(e) => updateRepoData({ contributionDescription: e.target.value })}
                   className="w-full bg-[#0d1117] border border-[#30363d] rounded-[6px] p-3 text-[13px] text-[#f0f6fc] focus:border-[#58a6ff] outline-none leading-relaxed"
-                  placeholder="AI가 분석할 수 있도록 경험을 자유롭게 작성해 주세요."
+                  placeholder="AI가 정확한 포트폴리오 코칭을 생성할 수 있도록 구체적인 경험을 적어주세요."
                 ></textarea>
               </div>
 
@@ -216,7 +235,6 @@ export default function Step3_RoleInput() {
         )}
       </div>
 
-      {/* 하단 영역 (이전 단계 버튼 추가) */}
       <div className="flex justify-between items-end pt-6 border-t border-[#30363d]">
         <button 
           onClick={() => navigate('/step2')}
